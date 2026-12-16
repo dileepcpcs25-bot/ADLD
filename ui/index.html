@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini-QEMU · x86-64 Dynamic Binary Translator (JIT) &amp; Malware Sandbox</title>
+<style>
+  :root {
+    --bg: #070a12; --panel: #0e1526; --panel2: #121c34; --border: #1e2d4f;
+    --text: #e6eefc; --muted: #8ea4c8; --cyan: #38bdf8; --emerald: #10b981;
+    --violet: #a78bfa; --amber: #f59e0b; --rose: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: radial-gradient(circle at top left, #0e1a35 0%, var(--bg) 55%); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 12.5px; }
+  .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .header h1 { margin: 0; font-size: 19px; font-weight: 700; }
+  .header h1 span { color: var(--cyan); }
+  .header p { margin: 2px 0 0; color: var(--muted); font-size: 11.5px; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: var(--cyan); }
+  .pill.safe { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: var(--emerald); }
+  .pill.trap { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.55); color: #fda4af; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
+  .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); }
+  .kpi .val { font-size: 20px; font-weight: 700; margin: 3px 0 2px; font-family: Consolas, monospace; }
+  .kpi .sub { font-size: 11px; color: var(--muted); }
+
+  .layout { display: grid; grid-template-columns: 0.95fr 1.35fr 0.95fr; gap: 12px; }
+  @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+  .hdr { padding: 9px 13px; background: var(--panel2); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hdr h2 { margin: 0; font-size: 13px; font-weight: 700; }
+  .tag { font-size: 10px; font-family: Consolas, monospace; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.07); color: var(--muted); }
+  .body { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+
+  .plist { display: flex; flex-direction: column; gap: 5px; max-height: 230px; overflow-y: auto; }
+  .pbtn { text-align: left; background: #070b14; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+  .pbtn:hover { border-color: var(--cyan); }
+  .pbtn.active { border-color: var(--cyan); background: rgba(56,189,248,0.1); }
+  .pbtn.malware { border-left: 3px solid var(--rose); }
+  .pbtn.firmware { border-left: 3px solid var(--emerald); }
+  .pbtn small { color: var(--muted); font-size: 10.5px; }
+
+  textarea { width: 100%; height: 195px; background: #050810; color: #c7d9f8; border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: Consolas, monospace; font-size: 11.5px; resize: vertical; outline: none; }
+  textarea:focus { border-color: var(--cyan); }
+  button { border: none; border-radius: 7px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-emerald { background: #059669; color: #fff; }
+  .btn-ghost { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border); }
+
+  .blocks { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .bchip { background: #070b14; border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px; cursor: pointer; font-family: Consolas, monospace; font-size: 10.5px; white-space: nowrap; color: var(--muted); }
+  .bchip.active { border-color: var(--amber); color: var(--amber); background: rgba(245,158,11,0.12); }
+
+  .xray { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; }
+  .codebox { background: #04070d; border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: Consolas, monospace; font-size: 10.8px; line-height: 1.48; height: 220px; overflow: auto; white-space: pre; }
+  .stdoutbox { background: #04070d; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-family: Consolas, monospace; font-size: 11.5px; min-height: 64px; max-height: 110px; overflow: auto; color: var(--emerald); white-space: pre-wrap; }
+  .trapbox { background: rgba(244,63,94,0.13); border: 1px solid rgba(244,63,94,0.5); border-radius: 8px; padding: 9px 11px; color: #fecdd3; font-size: 11.5px; display: none; }
+
+  .regs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-family: Consolas, monospace; font-size: 10.5px; }
+  .reg { background: #060a13; border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px; display: flex; justify-content: space-between; }
+  .reg.nz { border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.08); }
+  .reg span:first-child { color: var(--muted); }
+  .reg span:last-child { color: var(--text); font-weight: 600; }
+
+  .hm-grid { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hm-cell { background: #060a13; border: 1px solid var(--emerald); border-radius: 6px; padding: 4px 8px; font-family: Consolas, monospace; font-size: 10.5px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1><span>Mini-QEMU · XenoSandbox</span> — Native x86-64 JIT Dynamic Binary Translator &amp; Malware Sandbox</h1>
+      <p>ELF32 RV32IM Loader · Scalar Interpreter vs Live Self-Emitted x86-64 Machine Code (W^X VirtualProtect) · Bounds/W^X/Syscall Guards</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="pill" id="pillArch">CPUID...</span>
+      <span class="pill safe" id="pillVerdict">READY</span>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="lbl">Sandbox Security Verdict</div>
+      <div class="val" id="kStatus" style="font-size:16px">--</div>
+      <div class="sub" id="kStatusSub">Dual-engine verified</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">JIT vs Interpreter Speedup</div>
+      <div class="val" id="kSpeed" style="color:var(--amber)">--</div>
+      <div class="sub" id="kCyc">RDTSC cycle delta</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Dual-Engine Equivalence</div>
+      <div class="val" id="kEq" style="color:var(--emerald)">--</div>
+      <div class="sub" id="kInsns">32/32 regs + stdout check</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">JIT Code Generated (W^X RX)</div>
+      <div class="val" id="kJitBytes" style="color:var(--violet)">--</div>
+      <div class="sub" id="kJitHits">0 basic blocks</div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: WORKLOADS & LIVE ASSEMBLER -->
+    <div class="card">
+      <div class="hdr"><h2>1. Guest Binaries &amp; Malware Lab</h2><span class="tag">ELF32 EM_RISCV</span></div>
+      <div class="body">
+        <div class="plist" id="plist"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
+          <span style="font-size:11px;color:var(--muted)">Live Guest Assembly Source (Editable → Real ELF32)</span>
+          <label style="font-size:11px;color:var(--cyan);cursor:pointer">
+            Upload .elf <input type="file" id="elfUpload" accept=".elf,.bin" style="display:none" onchange="uploadElf()">
+          </label>
+        </div>
+        <textarea id="asmSrc" spellcheck="false"></textarea>
+        <div style="display:flex;gap:8px">
+          <button class="btn-primary" style="flex:1" onclick="runSource()">Assemble ELF32 &amp; Run Dual-Engine JIT</button>
+          <button class="btn-ghost" onclick="runSelectedPreset()">Reset &amp; Run Preset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER: JIT MACHINE CODE X-RAY & STDOUT -->
+    <div class="card">
+      <div class="hdr"><h2>2. Live Intel x86-64 JIT Machine-Code X-Ray</h2><span class="tag" id="elfMeta">--</span></div>
+      <div class="body">
+        <div class="trapbox" id="trapBox"></div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Guest Sandbox Console Output &amp; Verdict</div>
+          <div class="stdoutbox" id="stdoutBox">Select a firmware benchmark or malware exploit to execute...</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Compiled Basic Blocks (Click any block to inspect JIT-emitted x86-64 bytes + ModRM/SIB)</div>
+          <div class="blocks" id="blockTabs"></div>
+        </div>
+        <div class="xray">
+          <div>
+            <div style="font-size:10.5px;color:var(--cyan);margin-bottom:3px">Guest Instructions (RV32IM Block)</div>
+            <div class="codebox" id="guestCode" style="color:#93c5fd"></div>
+          </div>
+          <div>
+            <div style="font-size:10.5px;color:var(--amber);margin-bottom:3px">Self-Emitted Native Intel x86-64 Code (W^X RX Page)</div>
+            <div class="codebox" id="hostCode" style="color:#fde68a"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: REGISTERS, OPCODE MIX & MEMORY HEATMAP -->
+    <div class="card">
+      <div class="hdr"><h2>3. Virtual CPU State &amp; Memory Heatmap</h2><span class="tag">1 MiB VirtualAlloc</span></div>
+      <div class="body">
+        <div style="font-size:11px;color:var(--muted)" id="mixLine">Opcode Mix: --</div>
+        <div class="regs" id="regsGrid"></div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Accessed 4KB Memory Pages (page:hits)</div>
+          <div class="hm-grid" id="hmGrid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let PAYLOADS = [];
+let CUR_ID = '01_prime_sieve';
+let CUR_BLOCKS = [];
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  return r.json();
+}
+
+function selectPreset(id) {
+  CUR_ID = id;
+  const p = PAYLOADS.find(x => x.id === id);
+  if (p) document.getElementById('asmSrc').value = p.source;
+  renderPayloadList();
+  runBinary({payload: id});
+}
+
+function renderPayloadList() {
+  document.getElementById('plist').innerHTML = PAYLOADS.map(p => `
+    <button class="pbtn ${p.kind} ${p.id === CUR_ID ? 'active' : ''}" onclick="selectPreset('${p.id}')">
+      <b>${p.title}</b>
+      <small>${p.desc}</small>
+    </button>`).join('');
+}
+
+function showBlock(idx) {
+  document.querySelectorAll('.bchip').forEach((el, i) => el.classList.toggle('active', i === idx));
+  const b = CUR_BLOCKS[idx];
+  if (!b) return;
+  document.getElementById('guestCode').textContent = (b.guest_disasm || []).join('\n') || '(empty)';
+  document.getElementById('hostCode').textContent = (b.x86_disasm && b.x86_disasm.length)
+    ? b.x86_disasm.join('\n')
+    : `raw hex (${b.native_bytes} bytes):\n` + b.hex;
+}
+
+function renderResult(res) {
+  const it = res.interp || {}, jt = res.jit || {}, cmp = res.compare || {}, ar = res.arch || {}, el = res.elf || {};
+  if (ar.VENDOR) document.getElementById('pillArch').textContent = `${ar.VENDOR} · FLAGS ${ar.FLAGS}`;
+  document.getElementById('elfMeta').textContent = `CRC32 ${el.crc32 || '--'} · .text ${el.text || '--'}`;
+
+  const st = jt.status || it.status || 'UNKNOWN';
+  const isClean = st === 'CLEAN_HALT';
+  const pv = document.getElementById('pillVerdict');
+  pv.textContent = isClean ? 'SANDBOX: CLEAN_HALT' : `EXPLOIT CONTAINED: ${st}`;
+  pv.className = 'pill ' + (isClean ? 'safe' : 'trap');
+
+  document.getElementById('kStatus').textContent = st;
+  document.getElementById('kStatus').style.color = isClean ? 'var(--emerald)' : 'var(--rose)';
+  document.getElementById('kStatusSub').textContent = isClean ? 'Exited via SYS_EXIT cleanly' : `Fault addr ${jt.fault_addr} | syscall #${jt.blocked_sys}`;
+
+  document.getElementById('kSpeed').textContent = cmp.speedup || '--';
+  document.getElementById('kCyc').textContent = `Interp ${Number(cmp.interp_cyc||0).toLocaleString()} -> JIT ${Number(cmp.jit_cyc||0).toLocaleString()} cyc`;
+
+  const eq = cmp.equivalent === '1';
+  document.getElementById('kEq').textContent = eq ? '100% IDENTICAL' : 'MISMATCH';
+  document.getElementById('kEq').style.color = eq ? 'var(--emerald)' : 'var(--rose)';
+  document.getElementById('kInsns').textContent = `${Number(jt.insns||0).toLocaleString()} insns verified`;
+
+  document.getElementById('kJitBytes').textContent = `${cmp.jit_bytes || 0} B`;
+  document.getElementById('kJitHits').textContent = `${cmp.jit_blocks || 0} W^X blocks · ${Number(cmp.jit_hits||0).toLocaleString()} cache hits`;
+
+  const tb = document.getElementById('trapBox');
+  if (!isClean) {
+    tb.style.display = 'block';
+    tb.innerHTML = `<b>SECURITY TRAP TRIGGERED (${st})</b><br>Fault Address: <code>${jt.fault_addr}</code> · Fault Insn: <code>${jt.fault_insn}</code> · Blocked Syscall: <code>${jt.blocked_sys}</code> · Host Windows memory completely isolated.`;
+  } else {
+    tb.style.display = 'none';
+  }
+
+  document.getElementById('stdoutBox').textContent = res.stdout || '(no stdout output)';
+
+  CUR_BLOCKS = res.jit_blocks || [];
+  document.getElementById('blockTabs').innerHTML = CUR_BLOCKS.map((b, i) =>
+    `<div class="bchip ${i===0?'active':''}" onclick="showBlock(${i})">Blk #${i} · ${b.guest.split('..')[0]} (${b.native_bytes}B · ${b.exec_count}x)</div>`
+  ).join('');
+  if (CUR_BLOCKS.length) showBlock(0);
+
+  document.getElementById('mixLine').textContent =
+    `Opcode Mix — ALU:${it.alu||0} | MEM:${it.mem||0} | BR:${it.br||0} | MUL:${it.mul||0} | SYS:${it.sys||0}`;
+
+  document.getElementById('regsGrid').innerHTML = (res.regs || []).map(r =>
+    `<div class="reg ${r.val !== '0x00000000' ? 'nz' : ''}"><span>x${r.idx}(${r.abi})</span><span>${r.val.slice(2)}</span></div>`
+  ).join('');
+
+  document.getElementById('hmGrid').innerHTML = (res.heatmap || []).map(h =>
+    `<div class="hm-cell">Page #${h.page} (${h.addr}): <b>${h.hits}</b> accesses</div>`
+  ).join('') || '<span style="color:var(--muted);font-size:11px">No data page writes/reads before halt.</span>';
+}
+
+async function runBinary(body) {
+  const r = await api('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) { alert(r.error); return; }
+  renderResult(r.result);
+}
+
+function runSource() {
+  runBinary({source: document.getElementById('asmSrc').value});
+}
+function runSelectedPreset() { selectPreset(CUR_ID); }
+async function uploadElf() {
+  const f = document.getElementById('elfUpload').files[0];
+  if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  runBinary({elf_b64: btoa(bin)});
+}
+
+(async function init() {
+  const d = await api('/api/payloads');
+  PAYLOADS = d.payloads || [];
+  renderPayloadList();
+  if (PAYLOADS.length) selectPreset(PAYLOADS[0].id);
+})();
+</script>
+</body>
+</html>
