@@ -10,6 +10,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import socketserver
 import struct
 import subprocess
@@ -17,13 +18,17 @@ import tempfile
 import urllib.parse
 
 from rv32_asm import ABI_NAMES, TEXT_BASE, assemble_rv32im_elf, disasm_rv32
+from rv32_sim import simulate_rv32im
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI_DIR = os.path.join(ROOT_DIR, "ui")
 PAYLOAD_DIR = os.path.join(ROOT_DIR, "payloads")
 BUILD_DIR = os.path.join(ROOT_DIR, "build")
 MINIQEMU_EXE = os.path.join(ROOT_DIR, "miniqemu.exe")
-OBJDUMP_EXE = r"C:\msys64\ucrt64\bin\objdump.exe"
+OBJDUMP_EXE = (
+    shutil.which("objdump")
+    or next((p for p in (r"C:\mingw64\bin\objdump.exe", r"C:\msys64\ucrt64\bin\objdump.exe") if os.path.isfile(p)), "")
+)
 
 CATALOG = [
     {"id": "01_prime_sieve", "title": "Firmware 1 · Prime Sieve Benchmark", "kind": "firmware", "desc": "Eratosthenes sieve N=2000 x 40 (~1.66M guest insns) proving JIT speedup"},
@@ -51,6 +56,7 @@ def disasm_x86_hex(hex_str: str) -> list[str]:
         return []
     tf = None
     try:
+        os.makedirs(BUILD_DIR, exist_ok=True)
         with tempfile.NamedTemporaryFile(delete=False, suffix=".bin", dir=BUILD_DIR) as f:
             f.write(raw)
             tf = f.name
@@ -95,6 +101,8 @@ def disasm_elf_range(elf_bytes: bytes, start_pc: int, end_pc: int) -> list[str]:
 
 
 def run_miniqemu(elf_path: str, elf_bytes: bytes):
+    if not (os.name == "nt" and os.path.isfile(MINIQEMU_EXE)):
+        return simulate_rv32im(elf_path, elf_bytes, disasm_elf_range)
     proc = subprocess.run(
         [MINIQEMU_EXE, elf_path, "--mode", "compare", "--dump-jit"],
         capture_output=True, text=True, timeout=25, cwd=ROOT_DIR
@@ -163,6 +171,43 @@ def run_miniqemu(elf_path: str, elf_bytes: bytes):
     return data
 
 
+def get_payload_catalog():
+    items = []
+    for c in CATALOG:
+        sp = os.path.join(PAYLOAD_DIR, f"{c['id']}.s")
+        src = ""
+        if os.path.isfile(sp):
+            with open(sp, "r", encoding="utf-8") as f:
+                src = f.read()
+        items.append({**c, "source": src})
+    return {"payloads": items}
+
+
+def handle_run_request(body: dict):
+    pid = os.path.basename(body.get("payload") or "01_prime_sieve")
+    custom_src = body.get("source")
+    elf_b64 = body.get("elf_b64")
+
+    work_dir = BUILD_DIR if os.access(ROOT_DIR, os.W_OK) else tempfile.gettempdir()
+    os.makedirs(work_dir, exist_ok=True)
+    if elf_b64:
+        elf_bytes = base64.b64decode(elf_b64)
+        elf_path = os.path.join(work_dir, "uploaded_guest.elf")
+        with open(elf_path, "wb") as f:
+            f.write(elf_bytes)
+    elif custom_src is not None:
+        elf_bytes, _ = assemble_rv32im_elf(custom_src)
+        elf_path = os.path.join(work_dir, "custom_studio.elf")
+        with open(elf_path, "wb") as f:
+            f.write(elf_bytes)
+    else:
+        elf_path = os.path.join(PAYLOAD_DIR, f"{pid}.elf")
+        with open(elf_path, "rb") as f:
+            elf_bytes = f.read()
+
+    return run_miniqemu(elf_path, elf_bytes)
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=UI_DIR, **kwargs)
@@ -182,15 +227,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/payloads":
-            items = []
-            for c in CATALOG:
-                sp = os.path.join(PAYLOAD_DIR, f"{c['id']}.s")
-                src = ""
-                if os.path.isfile(sp):
-                    with open(sp, "r", encoding="utf-8") as f:
-                        src = f.read()
-                items.append({**c, "source": src})
-            return self._json(200, {"payloads": items})
+            return self._json(200, get_payload_catalog())
         if parsed.path == "/":
             self.path = "/index.html"
         return super().do_GET()
@@ -202,27 +239,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-            pid = os.path.basename(body.get("payload") or "01_prime_sieve")
-            custom_src = body.get("source")
-            elf_b64 = body.get("elf_b64")
-
-            os.makedirs(BUILD_DIR, exist_ok=True)
-            if elf_b64:
-                elf_bytes = base64.b64decode(elf_b64)
-                elf_path = os.path.join(BUILD_DIR, "uploaded_guest.elf")
-                with open(elf_path, "wb") as f:
-                    f.write(elf_bytes)
-            elif custom_src is not None:
-                elf_bytes, _ = assemble_rv32im_elf(custom_src)
-                elf_path = os.path.join(BUILD_DIR, "custom_studio.elf")
-                with open(elf_path, "wb") as f:
-                    f.write(elf_bytes)
-            else:
-                elf_path = os.path.join(PAYLOAD_DIR, f"{pid}.elf")
-                with open(elf_path, "rb") as f:
-                    elf_bytes = f.read()
-
-            res = run_miniqemu(elf_path, elf_bytes)
+            res = handle_run_request(body)
             return self._json(200, {"ok": True, "result": res})
         except Exception as exc:
             return self._json(400, {"ok": False, "error": str(exc)})

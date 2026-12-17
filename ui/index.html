@@ -3,171 +3,538 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mini-QEMU · x86-64 Dynamic Binary Translator (JIT) &amp; Malware Sandbox</title>
+<title>MINI-QEMU · XENOSANDBOX // RV32IM + x86-64 JIT</title>
 <style>
   :root {
-    --bg: #070a12; --panel: #0e1526; --panel2: #121c34; --border: #1e2d4f;
-    --text: #e6eefc; --muted: #8ea4c8; --cyan: #38bdf8; --emerald: #10b981;
-    --violet: #a78bfa; --amber: #f59e0b; --rose: #f43f5e;
+    --bg: #040806;
+    --bg-grad: #070d0a;
+    --panel: #0a120e;
+    --panel-2: #0d1612;
+    --well: #060b08;
+    --border: rgba(100, 210, 145, 0.20);
+    --border-bright: #4ef29b;
+    --mint: #4ef29b;
+    --mint-soft: #5af59e;
+    --sage: #568f73;
+    --sage-light: #7cb898;
+    --text: #e8f5ee;
+    --body: #a7c7b7;
+    --dim: #4a6b5a;
+    --rose: #f43f5e;
+    --amber: #f59e0b;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: radial-gradient(circle at top left, #0e1a35 0%, var(--bg) 55%); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 12.5px; }
-  .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-  .header h1 { margin: 0; font-size: 19px; font-weight: 700; }
-  .header h1 span { color: var(--cyan); }
-  .header p { margin: 2px 0 0; color: var(--muted); font-size: 11.5px; }
-  .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: var(--cyan); }
-  .pill.safe { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: var(--emerald); }
-  .pill.trap { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.55); color: #fda4af; }
+  body {
+    margin: 0;
+    padding: 12px 14px;
+    background: radial-gradient(circle at 18% 0%, #0b1b13 0%, var(--bg) 60%);
+    color: var(--body);
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
 
-  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
-  .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); }
-  .kpi .val { font-size: 20px; font-weight: 700; margin: 3px 0 2px; font-family: Consolas, monospace; }
-  .kpi .sub { font-size: 11px; color: var(--muted); }
+  /* TOP HEADER BAR */
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    margin-bottom: 10px;
+  }
+  .brand-title {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+  }
+  .brand-title span { color: var(--mint); }
+  .brand-nav {
+    margin-top: 3px;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .brand-nav b { color: var(--sage-light); font-weight: 600; }
 
-  .layout { display: grid; grid-template-columns: 0.95fr 1.35fr 0.95fr; gap: 12px; }
-  @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .top-kpis {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .tkpi {
+    border-left: 1px solid var(--border);
+    padding-left: 12px;
+  }
+  .tkpi-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--dim); }
+  .tkpi-val { font-size: 15px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .tkpi-sub { font-size: 9.5px; color: var(--sage); }
 
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
-  .hdr { padding: 9px 13px; background: var(--panel2); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .hdr h2 { margin: 0; font-size: 13px; font-weight: 700; }
-  .tag { font-size: 10px; font-family: Consolas, monospace; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.07); color: var(--muted); }
-  .body { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+  .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .status-pill {
+    padding: 5px 10px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    border: 1px solid var(--border);
+    background: var(--well);
+    color: var(--mint);
+  }
+  .status-pill.trap {
+    border-color: rgba(244, 63, 94, 0.65);
+    color: #fda4af;
+    background: rgba(244, 63, 94, 0.14);
+  }
+  .cta-mint {
+    background: var(--mint);
+    color: #040806;
+    border: 1px solid var(--mint);
+    border-radius: 2px;
+    padding: 7px 14px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(78, 242, 155, 0.22);
+  }
+  .cta-mint:hover:not(:disabled) { background: #6ef7ad; }
+  .cta-mint:disabled { opacity: 0.6; cursor: wait; }
 
-  .plist { display: flex; flex-direction: column; gap: 5px; max-height: 230px; overflow-y: auto; }
-  .pbtn { text-align: left; background: #070b14; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-  .pbtn:hover { border-color: var(--cyan); }
-  .pbtn.active { border-color: var(--cyan); background: rgba(56,189,248,0.1); }
-  .pbtn.malware { border-left: 3px solid var(--rose); }
-  .pbtn.firmware { border-left: 3px solid var(--emerald); }
-  .pbtn small { color: var(--muted); font-size: 10.5px; }
+  /* BENTO GRID */
+  .bento-row-1 {
+    display: grid;
+    grid-template-columns: 0.95fr 1.45fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .bento-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 0.95fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 1180px) {
+    .bento-row-1, .bento-row-2 { grid-template-columns: 1fr; }
+  }
 
-  textarea { width: 100%; height: 195px; background: #050810; color: #c7d9f8; border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: Consolas, monospace; font-size: 11.5px; resize: vertical; outline: none; }
-  textarea:focus { border-color: var(--cyan); }
-  button { border: none; border-radius: 7px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .btn-primary { background: #2563eb; color: #fff; }
-  .btn-emerald { background: #059669; color: #fff; }
-  .btn-ghost { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border); }
+  /* CARD CHROME */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .card.active-card {
+    border-color: rgba(78, 242, 155, 0.55);
+    box-shadow: inset 0 0 24px rgba(78, 242, 155, 0.04);
+  }
+  .card-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .card-hdr-l { display: flex; align-items: center; gap: 8px; }
+  .idx-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    color: var(--mint);
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 2px;
+  }
+  .card-title {
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+  .card-hdr-r { display: flex; align-items: center; gap: 8px; }
+  .meta-txt { font-size: 10px; color: var(--dim); }
+  .badge {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 2px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    border: 1px solid var(--border);
+    color: var(--mint);
+    background: rgba(78, 242, 155, 0.08);
+  }
+  .badge.inv { background: var(--mint); color: #040806; border-color: var(--mint); }
+  .badge.mw { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.12); }
 
-  .blocks { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-  .bchip { background: #070b14; border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px; cursor: pointer; font-family: Consolas, monospace; font-size: 10.5px; white-space: nowrap; color: var(--muted); }
-  .bchip.active { border-color: var(--amber); color: var(--amber); background: rgba(245,158,11,0.12); }
+  .card-body { padding: 10px 11px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+  .micro-hint { font-size: 10.5px; color: var(--sage); }
 
-  .xray { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; }
-  .codebox { background: #04070d; border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: Consolas, monospace; font-size: 10.8px; line-height: 1.48; height: 220px; overflow: auto; white-space: pre; }
-  .stdoutbox { background: #04070d; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-family: Consolas, monospace; font-size: 11.5px; min-height: 64px; max-height: 110px; overflow: auto; color: var(--emerald); white-space: pre-wrap; }
-  .trapbox { background: rgba(244,63,94,0.13); border: 1px solid rgba(244,63,94,0.5); border-radius: 8px; padding: 9px 11px; color: #fecdd3; font-size: 11.5px; display: none; }
+  /* PAYLOAD VAULT */
+  .plist { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; }
+  .pbtn {
+    text-align: left;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--mint);
+    border-radius: 2px;
+    padding: 6px 9px;
+    color: var(--text);
+    font-family: inherit;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pbtn.malware { border-left-color: var(--rose); }
+  .pbtn:hover { border-color: var(--mint); }
+  .pbtn.active { background: rgba(78, 242, 155, 0.09); border-color: var(--mint); }
+  .pbtn-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+  .pbtn small { color: var(--dim); font-size: 10px; }
+  .pbtn.active small { color: var(--body); }
 
-  .regs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-family: Consolas, monospace; font-size: 10.5px; }
-  .reg { background: #060a13; border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px; display: flex; justify-content: space-between; }
-  .reg.nz { border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.08); }
-  .reg span:first-child { color: var(--muted); }
-  .reg span:last-child { color: var(--text); font-weight: 600; }
+  textarea {
+    width: 100%;
+    height: 155px;
+    background: var(--well);
+    color: var(--body);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px;
+    font-family: inherit;
+    font-size: 11px;
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--mint); }
 
-  .hm-grid { display: flex; gap: 6px; flex-wrap: wrap; }
-  .hm-cell { background: #060a13; border: 1px solid var(--emerald); border-radius: 6px; padding: 4px 8px; font-family: Consolas, monospace; font-size: 10.5px; }
+  .btn-row { display: flex; gap: 6px; align-items: center; }
+  .btn-sec {
+    background: var(--well);
+    color: var(--body);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  .btn-sec:hover { border-color: var(--mint); color: var(--mint); }
+
+  /* CONSOLE & PIPELINE LED */
+  .trapbox {
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(244, 63, 94, 0.55);
+    border-radius: 2px;
+    padding: 8px 10px;
+    color: #fecdd3;
+    font-size: 11px;
+    display: none;
+  }
+  .console-well {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 9px 10px;
+    min-height: 58px;
+    max-height: 96px;
+    overflow: auto;
+    color: var(--mint);
+    white-space: pre-wrap;
+    font-size: 11.5px;
+  }
+  .led-bar-wrap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 9px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    flex-wrap: wrap;
+  }
+  .leds { display: flex; gap: 3px; }
+  .led { width: 14px; height: 8px; border-radius: 1px; background: rgba(78, 242, 155, 0.14); border: 1px solid var(--border); }
+  .led.on { background: var(--mint); box-shadow: 0 0 8px rgba(78, 242, 155, 0.45); border-color: var(--mint); }
+  .led.err { background: var(--rose); border-color: var(--rose); box-shadow: 0 0 8px rgba(244, 63, 94, 0.45); }
+
+  /* X-RAY BLOCKS */
+  .blocks { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 3px; }
+  .bchip {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--dim);
+  }
+  .bchip.active { background: var(--mint); color: #040806; border-color: var(--mint); font-weight: 700; }
+
+  .xray { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; }
+  @media (max-width: 720px) { .xray { grid-template-columns: 1fr; } }
+  .codebox {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px;
+    font-size: 10.5px;
+    line-height: 1.45;
+    height: 195px;
+    overflow: auto;
+    white-space: pre;
+    color: var(--body);
+  }
+
+  /* HORIZONTAL BAR LIST (INSTRUCTION MIX) */
+  .bar-list { display: flex; flex-direction: column; gap: 7px; }
+  .bar-row { display: grid; grid-template-columns: 88px 1fr 56px; align-items: center; gap: 8px; font-size: 10.5px; }
+  .bar-lbl { color: var(--body); }
+  .bar-track { height: 9px; background: var(--well); border: 1px solid var(--border); border-radius: 1px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--sage), var(--mint)); transition: width 0.25s ease; }
+  .bar-val { text-align: right; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* REGISTERS */
+  .regs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 10px; }
+  .reg {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 4px 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .reg.nz { border-color: rgba(78, 242, 155, 0.55); background: rgba(78, 242, 155, 0.08); }
+  .reg span:first-child { color: var(--dim); }
+  .reg.nz span:first-child { color: var(--sage-light); }
+  .reg span:last-child { color: var(--text); font-weight: 700; }
+
+  /* RADIAL GAUGE + HEATMAP */
+  .gauge-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .hm-grid { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
+  .hm-cell {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--mint);
+    border-radius: 2px;
+    padding: 4px 7px;
+    font-size: 10px;
+    color: var(--body);
+  }
+  .hm-cell b { color: var(--mint); }
+
+  /* FOOTER TICKER */
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-size: 10px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .footer b { color: var(--mint); }
 </style>
 </head>
 <body>
-  <div class="header">
+  <!-- TOP HEADER BAR -->
+  <div class="topbar">
     <div>
-      <h1><span>Mini-QEMU · XenoSandbox</span> — Native x86-64 JIT Dynamic Binary Translator &amp; Malware Sandbox</h1>
-      <p>ELF32 RV32IM Loader · Scalar Interpreter vs Live Self-Emitted x86-64 Machine Code (W^X VirtualProtect) · Bounds/W^X/Syscall Guards</p>
+      <div class="brand-title"><span>MINI-QEMU // XENOSANDBOX</span> · RV32IM + x86-64 JIT</div>
+      <div class="brand-nav"><b>vault</b> · <b>console</b> · <b>jit-xray</b> · <b>opcodes</b> · <b>registers</b> · <b>memory-index</b></div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="pill" id="pillArch">CPUID...</span>
-      <span class="pill safe" id="pillVerdict">READY</span>
+
+    <div class="top-kpis">
+      <div class="tkpi">
+        <div class="tkpi-lbl">VERDICT</div>
+        <div class="tkpi-val" id="kStatus">--</div>
+        <div class="tkpi-sub" id="kStatusSub">awaiting run</div>
+      </div>
+      <div class="tkpi">
+        <div class="tkpi-lbl">JIT SPEEDUP</div>
+        <div class="tkpi-val" id="kSpeed" style="color:var(--mint)">--</div>
+        <div class="tkpi-sub" id="kCyc">interp vs jit</div>
+      </div>
+      <div class="tkpi">
+        <div class="tkpi-lbl">EQUIVALENCE</div>
+        <div class="tkpi-val" id="kEq">--</div>
+        <div class="tkpi-sub" id="kInsns">0 insns</div>
+      </div>
+      <div class="tkpi">
+        <div class="tkpi-lbl">JIT CODE (RX)</div>
+        <div class="tkpi-val" id="kJitBytes">--</div>
+        <div class="tkpi-sub" id="kJitHits">0 blocks</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <span class="status-pill" id="pillArch">CPU: ...</span>
+      <span class="status-pill" id="pillVerdict">READY</span>
+      <button class="cta-mint" id="runBtn" onclick="runSource()">RUN SANDBOX</button>
     </div>
   </div>
 
-  <div class="kpis">
-    <div class="kpi">
-      <div class="lbl">Sandbox Security Verdict</div>
-      <div class="val" id="kStatus" style="font-size:16px">--</div>
-      <div class="sub" id="kStatusSub">Dual-engine verified</div>
-    </div>
-    <div class="kpi">
-      <div class="lbl">JIT vs Interpreter Speedup</div>
-      <div class="val" id="kSpeed" style="color:var(--amber)">--</div>
-      <div class="sub" id="kCyc">RDTSC cycle delta</div>
-    </div>
-    <div class="kpi">
-      <div class="lbl">Dual-Engine Equivalence</div>
-      <div class="val" id="kEq" style="color:var(--emerald)">--</div>
-      <div class="sub" id="kInsns">32/32 regs + stdout check</div>
-    </div>
-    <div class="kpi">
-      <div class="lbl">JIT Code Generated (W^X RX)</div>
-      <div class="val" id="kJitBytes" style="color:var(--violet)">--</div>
-      <div class="sub" id="kJitHits">0 basic blocks</div>
-    </div>
-  </div>
-
-  <div class="layout">
-    <!-- LEFT: WORKLOADS & LIVE ASSEMBLER -->
+  <!-- ROW 1: PAYLOAD VAULT + CONSOLE/JIT X-RAY -->
+  <div class="bento-row-1">
     <div class="card">
-      <div class="hdr"><h2>1. Guest Binaries &amp; Malware Lab</h2><span class="tag">ELF32 EM_RISCV</span></div>
-      <div class="body">
+      <div class="card-hdr">
+        <div class="card-hdr-l"><span class="idx-box">01</span><span class="card-title">PAYLOAD-VAULT</span></div>
+        <div class="card-hdr-r"><span class="meta-txt">7 samples</span><span class="badge">ELF32</span></div>
+      </div>
+      <div class="card-body">
+        <div class="micro-hint">Pick a firmware benchmark or malware attack to execute inside the isolated 1 MiB sandbox:</div>
         <div class="plist" id="plist"></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
-          <span style="font-size:11px;color:var(--muted)">Live Guest Assembly Source (Editable → Real ELF32)</span>
-          <label style="font-size:11px;color:var(--cyan);cursor:pointer">
-            Upload .elf <input type="file" id="elfUpload" accept=".elf,.bin" style="display:none" onchange="uploadElf()">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:10px;color:var(--sage-light);text-transform:uppercase;letter-spacing:0.6px">source.s (editable)</span>
+          <label style="font-size:10px;color:var(--mint);cursor:pointer;text-transform:uppercase">
+            + upload .elf <input type="file" id="elfUpload" accept=".elf,.bin" style="display:none" onchange="uploadElf()">
           </label>
         </div>
         <textarea id="asmSrc" spellcheck="false"></textarea>
-        <div style="display:flex;gap:8px">
-          <button class="btn-primary" style="flex:1" onclick="runSource()">Assemble ELF32 &amp; Run Dual-Engine JIT</button>
-          <button class="btn-ghost" onclick="runSelectedPreset()">Reset &amp; Run Preset</button>
+        <div class="btn-row">
+          <button class="btn-sec" style="flex:1" onclick="runSelectedPreset()">Reset Preset</button>
+          <button class="btn-sec" style="flex:1;color:var(--mint);border-color:rgba(78,242,155,0.45)" onclick="runSource()">Assemble &amp; Run</button>
         </div>
       </div>
     </div>
 
-    <!-- CENTER: JIT MACHINE CODE X-RAY & STDOUT -->
     <div class="card">
-      <div class="hdr"><h2>2. Live Intel x86-64 JIT Machine-Code X-Ray</h2><span class="tag" id="elfMeta">--</span></div>
-      <div class="body">
+      <div class="card-hdr">
+        <div class="card-hdr-l"><span class="idx-box">02</span><span class="card-title">EXECUTION + JIT-XRAY</span></div>
+        <div class="card-hdr-r"><span class="meta-txt" id="elfMeta">--</span><span class="badge inv" id="xrayBadge">LIVE</span></div>
+      </div>
+      <div class="card-body">
         <div class="trapbox" id="trapBox"></div>
+
         <div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Guest Sandbox Console Output &amp; Verdict</div>
-          <div class="stdoutbox" id="stdoutBox">Select a firmware benchmark or malware exploit to execute...</div>
+          <div style="font-size:10px;color:var(--dim);margin-bottom:4px;text-transform:uppercase">&gt; sandbox_stdout</div>
+          <div class="console-well" id="stdoutBox">Select a payload on the left to execute...</div>
         </div>
+
+        <div class="led-bar-wrap">
+          <span style="font-size:10px;color:var(--sage-light)" id="pipeText">PIPELINE · LOAD → INTERP → JIT → VERIFY</span>
+          <div class="leds" id="ledBar"></div>
+        </div>
+
         <div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Compiled Basic Blocks (Click any block to inspect JIT-emitted x86-64 bytes + ModRM/SIB)</div>
+          <div class="micro-hint" style="margin-bottom:5px">Compiled basic blocks (click a block to compare RISC-V vs native x86-64):</div>
           <div class="blocks" id="blockTabs"></div>
         </div>
+
         <div class="xray">
           <div>
-            <div style="font-size:10.5px;color:var(--cyan);margin-bottom:3px">Guest Instructions (RV32IM Block)</div>
-            <div class="codebox" id="guestCode" style="color:#93c5fd"></div>
+            <div style="font-size:10px;color:var(--sage-light);margin-bottom:4px;text-transform:uppercase">guest // rv32im block</div>
+            <div class="codebox" id="guestCode"></div>
           </div>
           <div>
-            <div style="font-size:10.5px;color:var(--amber);margin-bottom:3px">Self-Emitted Native Intel x86-64 Code (W^X RX Page)</div>
-            <div class="codebox" id="hostCode" style="color:#fde68a"></div>
+            <div style="font-size:10px;color:var(--mint);margin-bottom:4px;text-transform:uppercase">host // x86-64 jit (w^x rx)</div>
+            <div class="codebox" id="hostCode" style="color:var(--mint-soft)"></div>
           </div>
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- RIGHT: REGISTERS, OPCODE MIX & MEMORY HEATMAP -->
+  <!-- ROW 2: OPCODE MIX + REGISTERS + MEMORY RADIAL INDEX -->
+  <div class="bento-row-2">
     <div class="card">
-      <div class="hdr"><h2>3. Virtual CPU State &amp; Memory Heatmap</h2><span class="tag">1 MiB VirtualAlloc</span></div>
-      <div class="body">
-        <div style="font-size:11px;color:var(--muted)" id="mixLine">Opcode Mix: --</div>
+      <div class="card-hdr">
+        <div class="card-hdr-l"><span class="idx-box">03</span><span class="card-title">OPCODE-TELEMETRY</span></div>
+        <div class="card-hdr-r"><span class="meta-txt">5 classes</span><span class="badge">READY</span></div>
+      </div>
+      <div class="card-body">
+        <div class="micro-hint">Breakdown of RISC-V instructions executed during the run:</div>
+        <div class="bar-list" id="mixLine"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hdr-l"><span class="idx-box">04</span><span class="card-title">VIRTUAL-REGISTERS</span></div>
+        <div class="card-hdr-r">
+          <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--mint);cursor:pointer">
+            <input type="checkbox" id="onlyActiveRegs" checked onchange="renderRegs()"> ACTIVE ONLY
+          </label>
+          <span class="badge">32x32b</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="micro-hint">Virtual CPU working registers after halt (highlighted = non-zero):</div>
         <div class="regs" id="regsGrid"></div>
-        <div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Accessed 4KB Memory Pages (page:hits)</div>
+      </div>
+    </div>
+
+    <div class="card active-card">
+      <div class="card-hdr">
+        <div class="card-hdr-l"><span class="idx-box">05</span><span class="card-title">MEMORY-INDEX</span></div>
+        <div class="card-hdr-r"><span class="meta-txt">1 MiB RAM</span><span class="badge inv">ACTIVE</span></div>
+      </div>
+      <div class="card-body">
+        <div class="micro-hint">4 KB memory pages touched inside the isolated sandbox:</div>
+        <div class="gauge-wrap">
+          <svg width="110" height="110" viewBox="0 0 110 110">
+            <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(100,210,145,0.18)" stroke-width="6" stroke-dasharray="3 4"/>
+            <circle id="gaugeRing" cx="55" cy="55" r="36" fill="none" stroke="#4ef29b" stroke-width="5" stroke-dasharray="226" stroke-dashoffset="60" transform="rotate(-90 55 55)"/>
+            <text id="gaugeNum" x="55" y="53" text-anchor="middle" fill="#e8f5ee" font-size="16" font-weight="700">0</text>
+            <text x="55" y="68" text-anchor="middle" fill="#568f73" font-size="9">PAGE HITS</text>
+          </svg>
           <div class="hm-grid" id="hmGrid"></div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- FOOTER TICKER -->
+  <div class="footer">
+    <span><b>MINI-QEMU</b> ▪ RV32IM INTERPRETER + x86-64 JIT ▪ W^X VIRTUALPROTECT ▪ OOB &amp; SYSCALL FIREWALL ▪ 1 MIB SANDBOX</span>
+    <span>XENOSANDBOX // LIVE TELEMETRY</span>
+  </div>
+
 <script>
 let PAYLOADS = [];
 let CUR_ID = '01_prime_sieve';
 let CUR_BLOCKS = [];
+let LAST_REGS = [];
+
+const TRAP_EXPLANATIONS = {
+  OOB_MEMORY_VIOLATION: 'Blocked write/read outside the 1 MiB isolated sandbox memory.',
+  WX_CODE_OVERWRITE: 'Blocked attempt to overwrite executable .text code (W^X violation).',
+  SYSCALL_FIREWALL_BLOCK: 'Blocked unauthorized operating system syscall.',
+  FAULT_OOB: 'Blocked out-of-bounds memory access.',
+  FAULT_WX: 'Blocked W^X code overwrite.',
+  FAULT_SYSCALL: 'Blocked unauthorized syscall.'
+};
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -183,11 +550,15 @@ function selectPreset(id) {
 }
 
 function renderPayloadList() {
-  document.getElementById('plist').innerHTML = PAYLOADS.map(p => `
-    <button class="pbtn ${p.kind} ${p.id === CUR_ID ? 'active' : ''}" onclick="selectPreset('${p.id}')">
-      <b>${p.title}</b>
-      <small>${p.desc}</small>
-    </button>`).join('');
+  document.getElementById('plist').innerHTML = PAYLOADS.map(p => {
+    const isMw = p.kind === 'malware';
+    const badge = isMw ? '<span class="badge mw">MALWARE</span>' : '<span class="badge">FIRMWARE</span>';
+    return `
+      <button class="pbtn ${p.kind} ${p.id === CUR_ID ? 'active' : ''}" onclick="selectPreset('${p.id}')">
+        <div class="pbtn-top"><b>${p.title}</b>${badge}</div>
+        <small>${p.desc}</small>
+      </button>`;
+  }).join('');
 }
 
 function showBlock(idx) {
@@ -200,69 +571,128 @@ function showBlock(idx) {
     : `raw hex (${b.native_bytes} bytes):\n` + b.hex;
 }
 
+function renderRegs() {
+  const onlyActive = document.getElementById('onlyActiveRegs').checked;
+  const list = onlyActive ? LAST_REGS.filter(r => r.val !== '0x00000000') : LAST_REGS;
+  if (!list.length) {
+    document.getElementById('regsGrid').innerHTML = '<span class="micro-hint" style="grid-column:1/-1">All 32 registers are 0x00000000.</span>';
+    return;
+  }
+  document.getElementById('regsGrid').innerHTML = list.map(r =>
+    `<div class="reg ${r.val !== '0x00000000' ? 'nz' : ''}"><span>x${r.idx}(${r.abi})</span><span>${r.val.slice(2)}</span></div>`
+  ).join('');
+}
+
 function renderResult(res) {
   const it = res.interp || {}, jt = res.jit || {}, cmp = res.compare || {}, ar = res.arch || {}, el = res.elf || {};
-  if (ar.VENDOR) document.getElementById('pillArch').textContent = `${ar.VENDOR} · FLAGS ${ar.FLAGS}`;
-  document.getElementById('elfMeta').textContent = `CRC32 ${el.crc32 || '--'} · .text ${el.text || '--'}`;
+  if (ar.VENDOR) document.getElementById('pillArch').textContent = `CPU: ${ar.VENDOR}`;
+  document.getElementById('elfMeta').textContent = `${el.text || '--'} · CRC32 ${el.crc32 || '--'}`;
 
   const st = jt.status || it.status || 'UNKNOWN';
   const isClean = st === 'CLEAN_HALT';
-  const pv = document.getElementById('pillVerdict');
-  pv.textContent = isClean ? 'SANDBOX: CLEAN_HALT' : `EXPLOIT CONTAINED: ${st}`;
-  pv.className = 'pill ' + (isClean ? 'safe' : 'trap');
 
-  document.getElementById('kStatus').textContent = st;
-  document.getElementById('kStatus').style.color = isClean ? 'var(--emerald)' : 'var(--rose)';
-  document.getElementById('kStatusSub').textContent = isClean ? 'Exited via SYS_EXIT cleanly' : `Fault addr ${jt.fault_addr} | syscall #${jt.blocked_sys}`;
+  const pv = document.getElementById('pillVerdict');
+  pv.textContent = isClean ? 'SAFE: CLEAN_HALT' : `BLOCKED: ${st}`;
+  pv.className = 'status-pill ' + (isClean ? '' : 'trap');
+
+  document.getElementById('kStatus').textContent = isClean ? 'SAFE' : 'BLOCKED';
+  document.getElementById('kStatus').style.color = isClean ? 'var(--mint)' : 'var(--rose)';
+  document.getElementById('kStatusSub').textContent = st;
 
   document.getElementById('kSpeed').textContent = cmp.speedup || '--';
-  document.getElementById('kCyc').textContent = `Interp ${Number(cmp.interp_cyc||0).toLocaleString()} -> JIT ${Number(cmp.jit_cyc||0).toLocaleString()} cyc`;
+  document.getElementById('kCyc').textContent = `${Number(cmp.interp_cyc||0).toLocaleString()} → ${Number(cmp.jit_cyc||0).toLocaleString()} cyc`;
 
   const eq = cmp.equivalent === '1';
-  document.getElementById('kEq').textContent = eq ? '100% IDENTICAL' : 'MISMATCH';
-  document.getElementById('kEq').style.color = eq ? 'var(--emerald)' : 'var(--rose)';
-  document.getElementById('kInsns').textContent = `${Number(jt.insns||0).toLocaleString()} insns verified`;
+  document.getElementById('kEq').textContent = eq ? '100% MATCH' : 'MISMATCH';
+  document.getElementById('kEq').style.color = eq ? 'var(--mint)' : 'var(--rose)';
+  document.getElementById('kInsns').textContent = `${Number(jt.insns||0).toLocaleString()} insns`;
 
   document.getElementById('kJitBytes').textContent = `${cmp.jit_bytes || 0} B`;
-  document.getElementById('kJitHits').textContent = `${cmp.jit_blocks || 0} W^X blocks · ${Number(cmp.jit_hits||0).toLocaleString()} cache hits`;
+  document.getElementById('kJitHits').textContent = `${cmp.jit_blocks || 0} blks · ${Number(cmp.jit_hits||0).toLocaleString()} hits`;
+
+  // 12-segment LED pipeline meter
+  const ledHtml = Array.from({length: 12}, (_, i) => {
+    if (isClean) return `<span class="led on"></span>`;
+    return `<span class="led ${i < 9 ? 'on' : 'err'}"></span>`;
+  }).join('');
+  document.getElementById('ledBar').innerHTML = ledHtml;
+  document.getElementById('pipeText').textContent = isClean
+    ? 'PIPELINE · STEP 12/12 VERIFIED CLEAN'
+    : `PIPELINE · TRAPPED AT ${st}`;
 
   const tb = document.getElementById('trapBox');
   if (!isClean) {
     tb.style.display = 'block';
-    tb.innerHTML = `<b>SECURITY TRAP TRIGGERED (${st})</b><br>Fault Address: <code>${jt.fault_addr}</code> · Fault Insn: <code>${jt.fault_insn}</code> · Blocked Syscall: <code>${jt.blocked_sys}</code> · Host Windows memory completely isolated.`;
+    const why = TRAP_EXPLANATIONS[st] || 'Unsafe operation trapped by sandbox.';
+    tb.innerHTML = `<b>[SANDBOX TRAP: ${st}]</b> ${why}<br><span style="opacity:0.9">fault_addr=<code>${jt.fault_addr}</code> · fault_insn=<code>${jt.fault_insn}</code> · blocked_sys=<code>${jt.blocked_sys}</code> · host_ram=ISOLATED</span>`;
   } else {
     tb.style.display = 'none';
   }
 
-  document.getElementById('stdoutBox').textContent = res.stdout || '(no stdout output)';
+  document.getElementById('stdoutBox').textContent = res.stdout || '(no console output)';
 
   CUR_BLOCKS = res.jit_blocks || [];
   document.getElementById('blockTabs').innerHTML = CUR_BLOCKS.map((b, i) =>
-    `<div class="bchip ${i===0?'active':''}" onclick="showBlock(${i})">Blk #${i} · ${b.guest.split('..')[0]} (${b.native_bytes}B · ${b.exec_count}x)</div>`
+    `<div class="bchip ${i===0?'active':''}" onclick="showBlock(${i})">BLK#${i} · ${b.guest.split('..')[0]} (${b.native_bytes}B · ${b.exec_count}x)</div>`
   ).join('');
-  if (CUR_BLOCKS.length) showBlock(0);
+  if (CUR_BLOCKS.length) {
+    showBlock(0);
+  } else {
+    document.getElementById('guestCode').textContent = '(no blocks)';
+    document.getElementById('hostCode').textContent = '(no blocks)';
+  }
 
-  document.getElementById('mixLine').textContent =
-    `Opcode Mix — ALU:${it.alu||0} | MEM:${it.mem||0} | BR:${it.br||0} | MUL:${it.mul||0} | SYS:${it.sys||0}`;
+  // Horizontal proportional bar list
+  const mix = [
+    ['ALU / Math', Number(it.alu||0)],
+    ['Memory', Number(it.mem||0)],
+    ['Branches', Number(it.br||0)],
+    ['Multiply', Number(it.mul||0)],
+    ['Syscalls', Number(it.sys||0)]
+  ];
+  const maxMix = Math.max(1, ...mix.map(m => m[1]));
+  document.getElementById('mixLine').innerHTML = mix.map(([lbl, val]) => {
+    const pct = Math.max(val > 0 ? 4 : 0, Math.round((val / maxMix) * 100));
+    return `
+      <div class="bar-row">
+        <span class="bar-lbl">${lbl}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <span class="bar-val">${val.toLocaleString()}</span>
+      </div>`;
+  }).join('');
 
-  document.getElementById('regsGrid').innerHTML = (res.regs || []).map(r =>
-    `<div class="reg ${r.val !== '0x00000000' ? 'nz' : ''}"><span>x${r.idx}(${r.abi})</span><span>${r.val.slice(2)}</span></div>`
-  ).join('');
+  LAST_REGS = res.regs || [];
+  renderRegs();
 
-  document.getElementById('hmGrid').innerHTML = (res.heatmap || []).map(h =>
-    `<div class="hm-cell">Page #${h.page} (${h.addr}): <b>${h.hits}</b> accesses</div>`
-  ).join('') || '<span style="color:var(--muted);font-size:11px">No data page writes/reads before halt.</span>';
+  const hm = res.heatmap || [];
+  const totalHits = hm.reduce((a, b) => a + Number(b.hits || 0), 0);
+  document.getElementById('gaugeNum').textContent = totalHits > 999 ? `${(totalHits/1000).toFixed(1)}K` : totalHits;
+  const dashOffset = totalHits > 0 ? Math.max(18, 226 - Math.min(200, hm.length * 28)) : 226;
+  document.getElementById('gaugeRing').setAttribute('stroke-dashoffset', String(dashOffset));
+
+  document.getElementById('hmGrid').innerHTML = hm.map(h =>
+    `<div class="hm-cell">p#${h.page} (${h.addr}): <b>${h.hits}</b></div>`
+  ).join('') || '<span class="micro-hint">No memory pages accessed before halt.</span>';
 }
 
 async function runBinary(body) {
-  const r = await api('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-  if (!r.ok) { alert(r.error); return; }
-  renderResult(r.result);
+  const btn = document.getElementById('runBtn');
+  const pv = document.getElementById('pillVerdict');
+  btn.disabled = true;
+  btn.textContent = 'RUNNING...';
+  pv.textContent = 'RUNNING...';
+  pv.className = 'status-pill';
+  try {
+    const r = await api('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) { alert(r.error); return; }
+    renderResult(r.result);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'RUN SANDBOX';
+  }
 }
 
-function runSource() {
-  runBinary({source: document.getElementById('asmSrc').value});
-}
+function runSource() { runBinary({source: document.getElementById('asmSrc').value}); }
 function runSelectedPreset() { selectPreset(CUR_ID); }
 async function uploadElf() {
   const f = document.getElementById('elfUpload').files[0];

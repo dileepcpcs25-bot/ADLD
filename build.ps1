@@ -1,7 +1,10 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$as = "C:\msys64\ucrt64\bin\as.exe"
-$gcc = "C:\msys64\ucrt64\bin\gcc.exe"
+$as = (Get-Command as.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
+if (-not $as) { $as = @("C:\mingw64\bin\as.exe", "C:\msys64\ucrt64\bin\as.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+$gcc = (Get-Command gcc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
+if (-not $gcc) { $gcc = @("C:\mingw64\bin\gcc.exe", "C:\msys64\ucrt64\bin\gcc.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+if (-not $as -or -not $gcc) { throw "Could not locate as.exe and gcc.exe on PATH or in standard MinGW/MSYS2 directories." }
 $build = Join-Path $root "build"
 if (!(Test-Path $build)) { New-Item -ItemType Directory -Path $build | Out-Null }
 
