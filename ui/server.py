@@ -19,6 +19,7 @@ import urllib.parse
 
 from rv32_asm import ABI_NAMES, TEXT_BASE, assemble_rv32im_elf, disasm_rv32
 from rv32_sim import simulate_rv32im
+from rv32_tools import generate_rv32im_routine, lint_and_fix_rv32im
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI_DIR = os.path.join(ROOT_DIR, "ui")
@@ -234,13 +235,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path != "/api/run":
-            return self._json(404, {"error": "Not found"})
         try:
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-            res = handle_run_request(body)
-            return self._json(200, {"ok": True, "result": res})
+            if parsed.path == "/api/run":
+                res = handle_run_request(body)
+                return self._json(200, {"ok": True, "result": res})
+            if parsed.path == "/api/fix":
+                res = lint_and_fix_rv32im(body.get("source", ""), auto_fix=bool(body.get("auto_fix", True)))
+                return self._json(200, {"ok": True, "result": res})
+            if parsed.path == "/api/generate":
+                res = generate_rv32im_routine(body.get("task", ""), body.get("params") or {})
+                return self._json(200, {"ok": True, "result": res})
+            return self._json(404, {"error": "Not found"})
         except Exception as exc:
             return self._json(400, {"ok": False, "error": str(exc)})
 

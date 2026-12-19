@@ -112,6 +112,70 @@
   .cta-mint:hover:not(:disabled) { background: #6ef7ad; }
   .cta-mint:disabled { opacity: 0.6; cursor: wait; }
 
+  /* EXPLAINABLE VISUALIZATIONS */
+  .flow-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 980px) { .flow-strip { grid-template-columns: 1fr 1fr; } }
+  .flow-node {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 8px 10px;
+    position: relative;
+  }
+  .flow-node.ok { border-color: rgba(78, 242, 155, 0.45); }
+  .flow-node.trap { border-color: rgba(244, 63, 94, 0.65); background: rgba(244, 63, 94, 0.08); }
+  .flow-step { font-size: 9px; color: var(--mint); letter-spacing: 0.7px; text-transform: uppercase; font-weight: 700; }
+  .flow-title { font-size: 11px; color: var(--text); font-weight: 700; margin: 2px 0; }
+  .flow-desc { font-size: 10px; color: var(--sage-light); }
+  .explain-banner {
+    background: rgba(78, 242, 155, 0.07);
+    border: 1px solid rgba(78, 242, 155, 0.28);
+    border-radius: 3px;
+    padding: 7px 10px;
+    font-size: 10.5px;
+    color: var(--text);
+  }
+  .explain-banner.trap {
+    background: rgba(244, 63, 94, 0.10);
+    border-color: rgba(244, 63, 94, 0.55);
+    color: #fecdd3;
+  }
+  .cyc-cmp {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .cyc-row { display: grid; grid-template-columns: 95px 1fr 85px; align-items: center; gap: 8px; font-size: 10px; }
+  .cyc-track { height: 7px; background: rgba(100,210,145,0.10); border-radius: 2px; overflow: hidden; }
+  .cyc-fill-interp { height: 100%; background: var(--amber); }
+  .cyc-fill-jit { height: 100%; background: var(--mint); }
+  .mem-map {
+    margin-bottom: 8px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 7px 8px;
+  }
+  .mem-seg-bar {
+    display: flex;
+    height: 14px;
+    border-radius: 2px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+    margin: 5px 0 4px;
+  }
+  .mem-seg { display: flex; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 700; color: #040806; }
+  .mem-legend { display: flex; justify-content: space-between; font-size: 9px; color: var(--sage-light); flex-wrap: wrap; gap: 4px; }
+
   /* BENTO GRID */
   .bento-row-1 {
     display: grid;
@@ -295,6 +359,17 @@
     color: var(--dim);
   }
   .bchip.active { background: var(--mint); color: #040806; border-color: var(--mint); font-weight: 700; }
+  .bchip.trap-blk {
+    border-color: rgba(244, 63, 94, 0.75);
+    background: rgba(244, 63, 94, 0.14);
+    color: #fda4af;
+  }
+  .bchip.trap-blk.active {
+    background: var(--rose);
+    color: #ffffff;
+    border-color: var(--rose);
+    box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
+  }
 
   .xray { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; }
   @media (max-width: 720px) { .xray { grid-template-columns: 1fr; } }
@@ -405,6 +480,30 @@
     </div>
   </div>
 
+  <!-- EXPLAINABLE PIPELINE FLOW -->
+  <div class="flow-strip" id="flowStrip">
+    <div class="flow-node ok" id="fn1">
+      <div class="flow-step">STAGE 01 · FRONTEND</div>
+      <div class="flow-title">RV32IM Assembly (.s)</div>
+      <div class="flow-desc" id="fn1Desc">Stored in payloads/*.s or edited live; linted &amp; assembled by rv32_asm.py.</div>
+    </div>
+    <div class="flow-node ok" id="fn2">
+      <div class="flow-step">STAGE 02 · LOADER</div>
+      <div class="flow-title">ELF32 W^X Segments</div>
+      <div class="flow-desc" id="fn2Desc">.text @ 0x1000 (R|X only) · .data @ 0x20000 (R|W only).</div>
+    </div>
+    <div class="flow-node ok" id="fn3">
+      <div class="flow-step">STAGE 03 · DUAL-ISA</div>
+      <div class="flow-title">Interpreter vs x86-64 JIT</div>
+      <div class="flow-desc" id="fn3Desc">Runs both engines (src/vm_interp.s &amp; vm_jit.s) &amp; compares all 32 regs.</div>
+    </div>
+    <div class="flow-node ok" id="fn4">
+      <div class="flow-step">STAGE 04 · HARDWARE GUARDS</div>
+      <div class="flow-title">W^X · 1 MiB · Syscall</div>
+      <div class="flow-desc" id="fn4Desc">Blocks code-overwrite, OOB RAM access, &amp; unauthorized syscalls.</div>
+    </div>
+  </div>
+
   <!-- ROW 1: PAYLOAD VAULT + CONSOLE/JIT X-RAY -->
   <div class="bento-row-1">
     <div class="card">
@@ -424,8 +523,15 @@
         <textarea id="asmSrc" spellcheck="false"></textarea>
         <div class="btn-row">
           <button class="btn-sec" style="flex:1" onclick="runSelectedPreset()">Reset Preset</button>
+          <button class="btn-sec" style="flex:1;color:var(--amber);border-color:rgba(246,196,83,0.45)" onclick="fixSource()">Lint &amp; Fix RV32IM</button>
           <button class="btn-sec" style="flex:1;color:var(--mint);border-color:rgba(78,242,155,0.45)" onclick="runSource()">Assemble &amp; Run</button>
         </div>
+        <div class="btn-row" style="margin-top:6px">
+          <input id="genTask" type="text" placeholder="Generate RV32IM (e.g. fibonacci, factorial, gcd, sum, print)" style="flex:2;background:#0d1311;border:1px solid rgba(154,199,180,0.22);border-radius:6px;color:var(--body);padding:6px 8px;font-size:11px;font-family:inherit">
+          <input id="genN" type="number" value="10" min="1" max="1000" title="N parameter" style="width:54px;background:#0d1311;border:1px solid rgba(154,199,180,0.22);border-radius:6px;color:var(--body);padding:6px;font-size:11px;font-family:inherit">
+          <button class="btn-sec" onclick="generateRoutine()">Generate</button>
+        </div>
+        <div id="fixLog" class="micro-hint" style="margin-top:6px;max-height:92px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:10px;line-height:1.4"></div>
       </div>
     </div>
 
@@ -435,7 +541,25 @@
         <div class="card-hdr-r"><span class="meta-txt" id="elfMeta">--</span><span class="badge inv" id="xrayBadge">LIVE</span></div>
       </div>
       <div class="card-body">
+        <div class="explain-banner" id="explainBanner">Select a firmware benchmark or malware exploit on the left to see a plain-English execution breakdown.</div>
         <div class="trapbox" id="trapBox"></div>
+
+        <div class="cyc-cmp">
+          <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--sage-light);text-transform:uppercase">
+            <span>Execution Speed Comparison (Cycles)</span>
+            <span id="cycSpeedLbl" style="color:var(--mint);font-weight:700">--</span>
+          </div>
+          <div class="cyc-row">
+            <span style="color:var(--amber)">Interpreter</span>
+            <div class="cyc-track"><div class="cyc-fill-interp" id="barInterp" style="width:100%"></div></div>
+            <span id="valInterp" style="text-align:right">--</span>
+          </div>
+          <div class="cyc-row">
+            <span style="color:var(--mint)">x86-64 JIT</span>
+            <div class="cyc-track"><div class="cyc-fill-jit" id="barJit" style="width:15%"></div></div>
+            <span id="valJit" style="text-align:right">--</span>
+          </div>
+        </div>
 
         <div>
           <div style="font-size:10px;color:var(--dim);margin-bottom:4px;text-transform:uppercase">&gt; sandbox_stdout</div>
@@ -501,6 +625,23 @@
         <div class="card-hdr-r"><span class="meta-txt">1 MiB RAM</span><span class="badge inv">ACTIVE</span></div>
       </div>
       <div class="card-body">
+        <div class="mem-map">
+          <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--sage-light)">
+            <span>1 MiB SANDBOX ADDRESS SPACE</span>
+            <span id="memFaultPin" style="color:var(--mint);font-weight:700">ALL ACCESSES IN-BOUNDS</span>
+          </div>
+          <div class="mem-seg-bar">
+            <div class="mem-seg" style="width:12%;background:#38bdf8" title="0x1000 .text (R|X)">.text</div>
+            <div class="mem-seg" style="width:28%;background:#4ef29b" title="0x20000 .data (R|W)">.data</div>
+            <div class="mem-seg" style="width:45%;background:#568f73" title="Sandbox RAM / Stack">RAM</div>
+            <div class="mem-seg" style="width:15%;background:#f43f5e;color:#fff" title=">= 1 MiB OOB Guard">OOB</div>
+          </div>
+          <div class="mem-legend">
+            <span>0x001000 .text (W^X)</span>
+            <span>0x020000 .data</span>
+            <span>0x100000 Guard</span>
+          </div>
+        </div>
         <div class="micro-hint">4 KB memory pages touched inside the isolated sandbox:</div>
         <div class="gauge-wrap">
           <svg width="110" height="110" viewBox="0 0 110 110">
@@ -526,6 +667,9 @@ let PAYLOADS = [];
 let CUR_ID = '01_prime_sieve';
 let CUR_BLOCKS = [];
 let LAST_REGS = [];
+let FAULT_BLK_IDX = -1;
+let FAULT_INSN_HEX = '';
+let FAULT_REASON_COMMENT = '';
 
 const TRAP_EXPLANATIONS = {
   OOB_MEMORY_VIOLATION: 'Blocked write/read outside the 1 MiB isolated sandbox memory.',
@@ -561,11 +705,25 @@ function renderPayloadList() {
   }).join('');
 }
 
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function showBlock(idx) {
   document.querySelectorAll('.bchip').forEach((el, i) => el.classList.toggle('active', i === idx));
   const b = CUR_BLOCKS[idx];
   if (!b) return;
-  document.getElementById('guestCode').textContent = (b.guest_disasm || []).join('\n') || '(empty)';
+  const gLines = b.guest_disasm || [];
+  if (idx === FAULT_BLK_IDX && FAULT_INSN_HEX) {
+    document.getElementById('guestCode').innerHTML = gLines.map(ln => {
+      const hit = ln.toUpperCase().includes(`[${FAULT_INSN_HEX}]`);
+      return hit
+        ? `<span style="color:#fda4af;background:rgba(244,63,94,0.22);font-weight:700;display:block">${escHtml(ln)}  # &lt;-- TRAP\n  # ${escHtml(FAULT_REASON_COMMENT)}</span>`
+        : escHtml(ln);
+    }).join('\n') || '(empty)';
+  } else {
+    document.getElementById('guestCode').textContent = gLines.join('\n') || '(empty)';
+  }
   document.getElementById('hostCode').textContent = (b.x86_disasm && b.x86_disasm.length)
     ? b.x86_disasm.join('\n')
     : `raw hex (${b.native_bytes} bytes):\n` + b.hex;
@@ -610,6 +768,38 @@ function renderResult(res) {
   document.getElementById('kJitBytes').textContent = `${cmp.jit_bytes || 0} B`;
   document.getElementById('kJitHits').textContent = `${cmp.jit_blocks || 0} blks · ${Number(cmp.jit_hits||0).toLocaleString()} hits`;
 
+  // Explainable Flow Nodes + Plain-English Banner + Cycle Comparison + Memory Map Pin
+  const ic = Number(cmp.interp_cyc || 0), jc = Number(cmp.jit_cyc || 0);
+  const maxCyc = Math.max(1, ic, jc);
+  document.getElementById('barInterp').style.width = `${Math.max(4, Math.round((ic / maxCyc) * 100))}%`;
+  document.getElementById('barJit').style.width = `${Math.max(4, Math.round((jc / maxCyc) * 100))}%`;
+  document.getElementById('valInterp').textContent = ic.toLocaleString();
+  document.getElementById('valJit').textContent = jc.toLocaleString();
+  document.getElementById('cycSpeedLbl').textContent = `JIT SPEEDUP: ${cmp.speedup || '--'}`;
+
+  document.getElementById('fn2Desc').textContent = `Loaded ${el.text || '--'} (.text R|X) · CRC32 ${el.crc32 || '--'}`;
+  document.getElementById('fn3Desc').textContent = `${Number(jt.insns||0).toLocaleString()} RV32IM insns -> ${cmp.jit_blocks||0} x86-64 blocks (${eq ? '100% reg match' : 'diff'})`;
+  const fn4 = document.getElementById('fn4');
+  fn4.className = 'flow-node ' + (isClean ? 'ok' : 'trap');
+  document.getElementById('fn4Desc').textContent = isClean
+    ? 'All W^X, 1 MiB bounds, & syscall checks passed.'
+    : `TRAPPED (${st}) at addr=${jt.fault_addr || '--'}`;
+
+  const eb = document.getElementById('explainBanner');
+  eb.className = 'explain-banner ' + (isClean ? '' : 'trap');
+  eb.textContent = isClean
+    ? `What happened: Ran ${Number(jt.insns||0).toLocaleString()} RISC-V instructions in both the Interpreter and native x86-64 JIT (${cmp.speedup || '--'} faster) with ${eq ? '100% identical' : 'mismatched'} register state and zero sandbox violations.`
+    : `What happened: ${TRAP_EXPLANATIONS[st] || 'Sandbox guard intercepted unsafe execution.'} (fault_addr=${jt.fault_addr || '--'}, blocked_sys=${jt.blocked_sys || '--'}).`;
+
+  const mpin = document.getElementById('memFaultPin');
+  if (isClean) {
+    mpin.textContent = 'ALL ACCESSES IN-BOUNDS';
+    mpin.style.color = 'var(--mint)';
+  } else {
+    mpin.textContent = `TRAP @ ${jt.fault_addr || st}`;
+    mpin.style.color = 'var(--rose)';
+  }
+
   // 12-segment LED pipeline meter
   const ledHtml = Array.from({length: 12}, (_, i) => {
     if (isClean) return `<span class="led on"></span>`;
@@ -632,11 +822,36 @@ function renderResult(res) {
   document.getElementById('stdoutBox').textContent = res.stdout || '(no console output)';
 
   CUR_BLOCKS = res.jit_blocks || [];
-  document.getElementById('blockTabs').innerHTML = CUR_BLOCKS.map((b, i) =>
-    `<div class="bchip ${i===0?'active':''}" onclick="showBlock(${i})">BLK#${i} · ${b.guest.split('..')[0]} (${b.native_bytes}B · ${b.exec_count}x)</div>`
-  ).join('');
+  FAULT_BLK_IDX = -1;
+  FAULT_INSN_HEX = '';
+  FAULT_REASON_COMMENT = '';
+  if (!isClean && CUR_BLOCKS.length) {
+    const why = TRAP_EXPLANATIONS[st] || 'Unsafe operation trapped by sandbox.';
+    const extra = jt.blocked_sys && jt.blocked_sys !== '0'
+      ? `blocked_sys=${jt.blocked_sys}`
+      : `fault_addr=${jt.fault_addr || '--'}`;
+    FAULT_REASON_COMMENT = `${st}: ${why} (${extra})`;
+    const rawHex = String(jt.fault_insn || '').replace(/^0x/i, '').toUpperCase().padStart(8, '0');
+    FAULT_INSN_HEX = rawHex !== '00000000' ? rawHex : '';
+    const fPc = parseInt(jt.pc || '', 16);
+    // Prefer block containing the exact faulting instruction word or PC; fallback to last block
+    FAULT_BLK_IDX = CUR_BLOCKS.findIndex(b => {
+      if (FAULT_INSN_HEX && (b.guest_disasm || []).some(ln => ln.toUpperCase().includes(`[${FAULT_INSN_HEX}]`))) return true;
+      if (!Number.isNaN(fPc)) {
+        const [s, e] = String(b.guest || '').split('..').map(x => parseInt(x, 16));
+        if (!Number.isNaN(s) && !Number.isNaN(e) && fPc >= s && fPc < e) return true;
+      }
+      return false;
+    });
+    if (FAULT_BLK_IDX < 0) FAULT_BLK_IDX = CUR_BLOCKS.length - 1;
+  }
+  const initBlk = FAULT_BLK_IDX >= 0 ? FAULT_BLK_IDX : 0;
+  document.getElementById('blockTabs').innerHTML = CUR_BLOCKS.map((b, i) => {
+    const isTrapBlk = i === FAULT_BLK_IDX;
+    return `<div class="bchip ${isTrapBlk ? 'trap-blk' : ''} ${i === initBlk ? 'active' : ''}" onclick="showBlock(${i})">BLK#${i} · ${b.guest.split('..')[0]} (${b.native_bytes}B · ${b.exec_count}x)${isTrapBlk ? ' · TRAP' : ''}</div>`;
+  }).join('');
   if (CUR_BLOCKS.length) {
-    showBlock(0);
+    showBlock(initBlk);
   } else {
     document.getElementById('guestCode').textContent = '(no blocks)';
     document.getElementById('hostCode').textContent = '(no blocks)';
@@ -694,6 +909,27 @@ async function runBinary(body) {
 
 function runSource() { runBinary({source: document.getElementById('asmSrc').value}); }
 function runSelectedPreset() { selectPreset(CUR_ID); }
+async function fixSource() {
+  const log = document.getElementById('fixLog');
+  log.textContent = 'Scanning RV32IM source...';
+  const r = await api('/api/fix', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({source: document.getElementById('asmSrc').value, auto_fix: true})});
+  if (!r.ok) { log.textContent = 'Error: ' + r.error; return; }
+  const res = r.result;
+  document.getElementById('asmSrc').value = res.fixed_source;
+  const lines = [`Scanned ${res.lines_scanned} lines in ${res.elapsed_ms} ms · ${res.fixes.length} rectified · ${res.issues.length} warning/error(s) · ELF=${res.ok ? 'OK' : 'FAIL'}`];
+  res.fixes.slice(0, 8).forEach(f => lines.push(`  [FIX L${f.line}] ${f.before} -> ${f.after}`));
+  res.issues.slice(0, 8).forEach(i => lines.push(`  [${i.severity.toUpperCase()} L${i.line}] ${i.msg}`));
+  log.textContent = lines.join('\n');
+}
+async function generateRoutine() {
+  const log = document.getElementById('fixLog');
+  const task = document.getElementById('genTask').value.trim() || 'fibonacci';
+  const n = parseInt(document.getElementById('genN').value || '10', 10);
+  const r = await api('/api/generate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({task, params: {n}})});
+  if (!r.ok) { log.textContent = 'Generate error: ' + r.error; return; }
+  document.getElementById('asmSrc').value = r.result.source;
+  log.textContent = `Generated: ${r.result.title} (.text=${r.result.text_size}B, .data=${r.result.data_size}B)`;
+}
 async function uploadElf() {
   const f = document.getElementById('elfUpload').files[0];
   if (!f) return;

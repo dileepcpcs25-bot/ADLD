@@ -11,6 +11,7 @@ if UI_DIR not in sys.path:
     sys.path.insert(0, UI_DIR)
 
 from server import get_payload_catalog, handle_run_request  # noqa: E402
+from rv32_tools import generate_rv32im_routine, lint_and_fix_rv32im  # noqa: E402
 
 
 class handler(http.server.BaseHTTPRequestHandler):
@@ -36,12 +37,18 @@ class handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
-        if path != "/api/run":
-            return self._json(404, {"error": "Not found"})
         try:
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-            res = handle_run_request(body)
-            return self._json(200, {"ok": True, "result": res})
+            if path == "/api/run":
+                res = handle_run_request(body)
+                return self._json(200, {"ok": True, "result": res})
+            if path == "/api/fix":
+                res = lint_and_fix_rv32im(body.get("source", ""), auto_fix=bool(body.get("auto_fix", True)))
+                return self._json(200, {"ok": True, "result": res})
+            if path == "/api/generate":
+                res = generate_rv32im_routine(body.get("task", ""), body.get("params") or {})
+                return self._json(200, {"ok": True, "result": res})
+            return self._json(404, {"error": "Not found"})
         except Exception as exc:
             return self._json(400, {"ok": False, "error": str(exc)})
