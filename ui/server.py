@@ -229,7 +229,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/payloads":
             return self._json(200, get_payload_catalog())
-        if parsed.path == "/":
+        if parsed.path == "/docs/XenoSandbox_Complete_Study_Guide.pdf":
+            fpath = os.path.join(ROOT_DIR, "XenoSandbox_Complete_Study_Guide.pdf")
+            if os.path.isfile(fpath):
+                with open(fpath, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        if parsed.path in ("/docs", "/docs/"):
+            self.path = "/docs/index.html"
+        elif parsed.path == "/":
             self.path = "/index.html"
         return super().do_GET()
 

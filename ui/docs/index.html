@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XenoSandbox · Research Paper, Report &amp; Poster</title>
+<style>
+  :root {
+    --bg: #040806;
+    --panel: #0a120e;
+    --well: #060b08;
+    --border: rgba(100, 210, 145, 0.22);
+    --mint: #4ef29b;
+    --sage: #7cb898;
+    --text: #e8f5ee;
+    --body: #a7c7b7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 16px;
+    background: radial-gradient(circle at 20% 0%, #0b1b13 0%, var(--bg) 65%);
+    color: var(--body);
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  .hdr {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  h1 { margin: 0; font-size: 18px; color: var(--text); letter-spacing: 0.6px; }
+  h1 span { color: var(--mint); }
+  .sub { font-size: 11.5px; color: var(--sage); margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tag { font-size: 10px; color: var(--mint); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; }
+  .title { font-size: 14px; color: var(--text); font-weight: 700; }
+  .desc { font-size: 11.5px; color: var(--body); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .btn {
+    display: inline-block;
+    text-decoration: none;
+    padding: 7px 12px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid var(--mint);
+    background: var(--mint);
+    color: #040806;
+  }
+  .btn.sec {
+    background: var(--well);
+    color: var(--mint);
+    border-color: var(--border);
+  }
+  .btn.sec:hover { border-color: var(--mint); }
+  .poster-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px;
+  }
+  .poster-box img {
+    width: 100%;
+    height: auto;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    display: block;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div>
+        <h1><span>XENOSANDBOX (MINI-QEMU)</span> · PROJECT DOCUMENTS</h1>
+        <div class="sub">Dual-ISA RV32IM → x86-64 Dynamic Binary Translator, W^X Malware Sandbox &amp; Hardware Companion</div>
+      </div>
+      <div class="btns">
+        <a class="btn" href="/">Open Live Studio</a>
+        <a class="btn sec" href="https://github.com/dileepcpcs25-bot/ADLD" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="tag">01 · IEEE PAPER</div>
+          <div class="title">Research Paper (PDF)</div>
+          <div class="desc">Full IEEE-format paper covering XenoSandbox's dual-ISA architecture, W^X protection, 1 MiB bounds, and benchmarks.</div>
+        </div>
+        <div class="btns">
+          <a class="btn" href="/docs/XenoSandbox_IEEE_Paper.pdf" target="_blank" rel="noopener">View PDF</a>
+          <a class="btn sec" href="/docs/XenoSandbox_IEEE_Paper.pdf" download>Download</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div>
+          <div class="tag">02 · ADLD REPORT</div>
+          <div class="title">Project Report (PDF)</div>
+          <div class="desc">Detailed ADLD/CO project report covering implementation, x86-64 modules, payloads, and verification results.</div>
+        </div>
+        <div class="btns">
+          <a class="btn" href="/docs/XenoSandbox_ADLD_Report.pdf" target="_blank" rel="noopener">View PDF</a>
+          <a class="btn sec" href="/docs/XenoSandbox_ADLD_Report.pdf" download>Download</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div>
+          <div class="tag">03 · ADLD POSTER</div>
+          <div class="title">Project Poster (PDF &amp; PNG)</div>
+          <div class="desc">Visual presentation poster summarizing the architecture, malware traps, JIT speedup, and hardware companion.</div>
+        </div>
+        <div class="btns">
+          <a class="btn" href="/docs/XenoSandbox_ADLD_Poster.pdf" target="_blank" rel="noopener">View PDF</a>
+          <a class="btn sec" href="/docs/XenoSandbox_ADLD_Poster.png" download>Download PNG</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div>
+          <div class="tag">04 · STUDY GUIDE</div>
+          <div class="title">Complete Study Guide (PDF)</div>
+          <div class="desc">End-to-end technical walkthrough of every module, UI visualizer, Logisim circuit, and viva Q&amp;A.</div>
+        </div>
+        <div class="btns">
+          <a class="btn" href="/docs/XenoSandbox_Complete_Study_Guide.pdf" target="_blank" rel="noopener">View PDF</a>
+          <a class="btn sec" href="/docs/XenoSandbox_Complete_Study_Guide.pdf" download>Download</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="poster-box">
+      <div class="tag">POSTER PREVIEW</div>
+      <img src="/docs/XenoSandbox_ADLD_Poster.png" alt="XenoSandbox ADLD Poster">
+    </div>
+  </div>
+</body>
+</html>

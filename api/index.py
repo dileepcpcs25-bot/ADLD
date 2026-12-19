@@ -33,6 +33,16 @@ class handler(http.server.BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(os.path.join(UI_DIR, "index.html"), "rb") as f:
                 return self._send(200, "text/html; charset=utf-8", f.read())
+        if path in ("/docs", "/docs/", "/docs/index.html"):
+            with open(os.path.join(UI_DIR, "docs", "index.html"), "rb") as f:
+                return self._send(200, "text/html; charset=utf-8", f.read())
+        if path.startswith("/docs/"):
+            fname = os.path.basename(path)
+            fpath = os.path.join(ROOT_DIR, fname) if fname == "XenoSandbox_Complete_Study_Guide.pdf" else os.path.join(UI_DIR, "docs", fname)
+            if os.path.isfile(fpath):
+                ctype = "application/pdf" if fname.endswith(".pdf") else ("image/png" if fname.endswith(".png") else "application/octet-stream")
+                with open(fpath, "rb") as f:
+                    return self._send(200, ctype, f.read())
         return self._json(404, {"error": "Not found"})
 
     def do_POST(self):
